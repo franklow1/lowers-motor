@@ -1,11 +1,12 @@
 name: motor
 
-# Arranca a en punto y a y media, y una vez adentro da una vuelta cada 5 minutos
-# durante ~55.
+# Arranca a en punto y a y media, y una vez adentro da 7 vueltas de 5 en 5, que
+# son 30 minutos justos. Asi una ventana engancha con la siguiente sin huecos.
 #
-# Por que asi y no con un cron de cada 5 minutos: GitHub atrasa y a veces se salta
-# los crons muy seguidos cuando hay cola. Asi tiene que acertar dos veces por hora
-# en vez de doce, y adentro el ritmo lo manda el reloj del propio job.
+# Por que asi y no con un cron de cada 5 minutos: GitHub atrasa y se salta los crons
+# muy seguidos. Medido el 25-12-2026: con "*/5" no disparo ni una vez en hora y media;
+# con "0 y 30" disparo a las 12:30 y a las 13:28 (se salto la ventana de las 13:00).
+# Por eso cada vuelta cubre 30 minutos: si GitHub se salta una, el hueco es corto.
 #
 # Los minutos son gratis porque el repo es PUBLICO. El token NO esta en ningun
 # archivo: entra por el secreto DISCORD_TOKEN.
@@ -18,7 +19,7 @@ on:
       vueltas:
         description: "Cuantas vueltas dar (para probar a mano)"
         required: false
-        default: "6"
+        default: "7"
 
 permissions:
   contents: write
@@ -37,7 +38,7 @@ jobs:
       - name: Dar vueltas cada 5 minutos
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
-          VUELTAS: ${{ github.event.inputs.vueltas || '6' }}
+          VUELTAS: ${{ github.event.inputs.vueltas || '7' }}
         run: |
           git config user.name "LOWBOT"
           git config user.email "bot@franklow.com"

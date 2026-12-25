@@ -48,19 +48,15 @@ gh run view <id> --log           # ver que hizo una
 ilimitados; en privado GitHub cobra, y la cuenta tiene el cobro bloqueado. Verificado
 antes de publicarlo: el token no aparece en ningun archivo del repo.
 
-**El Mac tambien corre, cada 5 minutos.** `com.franklow.lowers` ejecuta `vuelta.py`,
-que hace `git pull` antes y `git push` despues: el Mac y la nube **comparten el mismo
-estado por el repo**, asi que pueden convivir sin contradecirse.
+**El Mac no participa.** El motor corre solo en la nube. `vuelta.py` queda en el repo
+por si alguna vez hay que dar una vuelta a mano desde el Mac (`python3 vuelta.py`), pero
+no hay ningun reloj local prendido.
 
-```bash
-launchctl list | grep lowers        # ver si esta cargado
-tail -f motor.log                   # ver que hace
-launchctl unload ~/Library/LaunchAgents/com.franklow.lowers.plist   # apagarlo
-```
-
-⚠️ **El wrapper va en Python y no en bash a proposito.** macOS no le da permiso a
-launchd para ejecutar un `.sh` dentro de `~/Documents` («Operation not permitted»),
-pero si para correr `python3`.
+**Cuando dispara el cron.** A en punto y a y media, y cada corrida da 7 vueltas de 5 en 5,
+o sea 30 minutos de cobertura. Medido el 25-12-2026: con `*/5` GitHub **no disparo ni una
+vez** en hora y media; con `0` y `30` disparo a las 12:30 y a las 13:28, saltandose la
+ventana de las 13:00. Por eso cada corrida cubre 30 minutos: si GitHub se salta una, el
+hueco es corto. Y el primer disparo de un repo nuevo puede tardar varias horas en llegar.
 
 **Google Apps Script no sirve.** Discord responde `403 codigo 40333` a los servidores
 de Google en todos los endpoints de canales (probado el 25-12-2026; el unico que pasa
