@@ -216,6 +216,34 @@ def repartir_rangos(e):
                 pass  # al dueno del servidor Discord no deja cambiarle el apodo
 
 
+def actualizar_circulo(e):
+    """EL CIRCULO son los 50 de mas arriba, en vivo.
+
+    No hay corte mensual: si alguien te pasa, sales en la siguiente vuelta.
+    """
+    lista = sorted(((uid, puntos(u)) for uid, u in e["users"].items() if puntos(u) > 0),
+                   key=lambda x: -x[1])
+    dentro = {uid for uid, _ in lista[:50]}
+    rol = R["El Circulo"]
+    miembros = req("GET", f"/guilds/{GUILD}/members?limit=1000") or []
+    for m in miembros:
+        uid = m["user"]["id"]
+        if m["user"].get("bot"):
+            continue
+        tiene = rol in m.get("roles", [])
+        if uid in dentro and not tiene:
+            try:
+                req("PUT", f"/guilds/{GUILD}/members/{uid}/roles/{rol}", reason="Entra al Circulo")
+            except RuntimeError:
+                pass
+        elif tiene and uid not in dentro:
+            try:
+                req("DELETE", f"/guilds/{GUILD}/members/{uid}/roles/{rol}", reason="Sale del Circulo")
+            except RuntimeError:
+                pass
+    return len(dentro)
+
+
 def publicar_ranking(e):
     lista = [(uid, puntos(u)) for uid, u in e["users"].items() if puntos(u) > 0]
     lista.sort(key=lambda x: -x[1])
@@ -228,6 +256,7 @@ def publicar_ranking(e):
             nombre = RANGOS[n][1].split(" · ")[1]
             L.append(f"{medalla(i)}  <@{uid}>  ·  **{p}** pts  ·  {nombre} `[{RANGOS[n][2]}]`")
     L += ["", f"-# Un ❤️ recibido vale 10 puntos. Un mensaje vale 1, con tope de {TOPE_DIARIO} al dia.",
+          "-# Los 50 de mas arriba estan en EL CIRCULO. Si alguien te pasa, sales.",
           f"-# Se actualiza solo · {ahora()} UTC"]
     publicar(C["ranking-general"], "📈  EL RANKING", "\n".join(L))
 
@@ -239,6 +268,7 @@ def main():
     e = sumar_score(e)
     estado_guardar(e)
     repartir_rangos(e)
+    en_circulo = actualizar_circulo(e)
     publicar_ranking(e)
     con_puntos = sum(1 for u in e["users"].values() if puntos(u) > 0)
 
@@ -251,7 +281,7 @@ def main():
 
     print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] "
           f"vuelta lista en {time.time() - inicio:.1f}s · {con_puntos} con puntos · "
-          f"{cuantos} clippers con {vistas:,} vistas".replace(",", "."))
+          f"{en_circulo} en el circulo · {cuantos} clippers con {vistas:,} vistas".replace(",", "."))
 
 
 if __name__ == "__main__":
