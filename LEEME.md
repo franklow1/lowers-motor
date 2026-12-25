@@ -16,9 +16,12 @@ Entrada: **franklow.com** · o https://discord.gg/nMaFbgTyDX
 3. **Los 15 rangos y la placa.** Reparte el rol que toca y escribe la placa en el
    apodo (`Allan [SGT]`). Al dueño del servidor Discord no le deja cambiar el apodo,
    y el motor lo ignora sin romperse.
-4. **EL CÍRCULO en vivo.** Los 50 con más LOW SCORE tienen el rol, y se recalcula en
+4. **Tres capas de ranking.** La tabla **del mes** (vuelve a cero el día 1), el
+   leaderboard **de por vida** (nunca se reinicia, y de ahí sale el rango), y el
+   **salón de la fama**, donde el número 1 de cada mes queda grabado para siempre.
+5. **EL CÍRCULO en vivo.** Los 50 con más LOW SCORE tienen el rol, y se recalcula en
    cada vuelta. No hay corte mensual: si alguien te pasa, sales.
-5. **LOW ARMY** (`clippers.py`): registro de cuentas, conteo de vistas y la tabla.
+6. **LOW ARMY** (`clippers.py`): registro de cuentas, conteo de vistas y la tabla.
 
 Nada en el servidor funciona por ciclos. Todo es continuo, como Reddit. El ritmo
 semanal de los videos lo lleva Frank a mano, fuera del bot.
@@ -45,15 +48,19 @@ gh run view <id> --log           # ver que hizo una
 ilimitados; en privado GitHub cobra, y la cuenta tiene el cobro bloqueado. Verificado
 antes de publicarlo: el token no aparece en ningun archivo del repo.
 
-**Respaldo en el Mac.** `com.franklow.lowers.plist.respaldo` es el reloj local, apagado.
-Para prenderlo si algun dia GitHub falla:
+**El Mac tambien corre, cada 5 minutos.** `com.franklow.lowers` ejecuta `vuelta.py`,
+que hace `git pull` antes y `git push` despues: el Mac y la nube **comparten el mismo
+estado por el repo**, asi que pueden convivir sin contradecirse.
 
 ```bash
-cp ~/Documents/LOW/discord/com.franklow.lowers.plist.respaldo ~/Library/LaunchAgents/com.franklow.lowers.plist
-launchctl load ~/Library/LaunchAgents/com.franklow.lowers.plist
+launchctl list | grep lowers        # ver si esta cargado
+tail -f motor.log                   # ver que hace
+launchctl unload ~/Library/LaunchAgents/com.franklow.lowers.plist   # apagarlo
 ```
 
-⚠️ No dejar los dos prendidos a la vez: cada uno lleva su propia cuenta y se pisarian.
+⚠️ **El wrapper va en Python y no en bash a proposito.** macOS no le da permiso a
+launchd para ejecutar un `.sh` dentro de `~/Documents` («Operation not permitted»),
+pero si para correr `python3`.
 
 **Google Apps Script no sirve.** Discord responde `403 codigo 40333` a los servidores
 de Google en todos los endpoints de canales (probado el 25-12-2026; el unico que pasa
