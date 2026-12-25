@@ -56,7 +56,8 @@ def estado_leer():
     if os.path.exists(ESTADO):
         with open(ESTADO, encoding="utf-8") as f:
             return json.load(f)
-    return {"users": {}, "vistos": {}, "diario": {"dia": "", "conteo": {}}}
+    return {"users": {}, "vistos": {}, "diario": {"dia": "", "conteo": {}},
+            "mes": {"periodo": "", "users": {}}, "salon": []}
 
 
 def estado_guardar(e):
@@ -88,10 +89,16 @@ def medalla(i):
     return ["🥇", "🥈", "🥉"][i] if i < 3 else f"`{i + 1}.`"
 
 
-def publicar(canal_id, titulo, texto):
-    """Edita el mensaje del bot si ya existe. Si no, lo crea y lo fija."""
+def publicar(canal_id, titulo, texto, prefijo=None):
+    """Edita el mensaje del bot si ya existe. Si no, lo crea y lo fija.
+
+    `prefijo` sirve para los titulos que cambian solos, como el del mes: busca
+    por el principio en vez del titulo entero, asi en enero reescribe el mensaje
+    de diciembre en vez de dejarlo tirado.
+    """
+    marca = prefijo or ("# " + titulo)
     for m in req("GET", f"/channels/{canal_id}/messages?limit=20") or []:
-        if m["author"]["id"] == BOT and m["content"].startswith("# " + titulo):
+        if m["author"]["id"] == BOT and m["content"].startswith(marca):
             if m["content"] != texto:
                 req("PATCH", f"/channels/{canal_id}/messages/{m['id']}", {"content": texto})
             return
@@ -154,8 +161,9 @@ def sumar_score(e):
             v = votos(m)
             antes = vistos.get(m["id"], 0)
             if v > antes:
-                u = e["users"].setdefault(m["author"]["id"], {"v": 0, "m": 0})
-                u["v"] += v - antes
+                uid = m["author"]["id"]
+                e["users"].setdefault(uid, {"v": 0, "m": 0})["v"] += v - antes
+                e["mes"]["users"].setdefault(uid, {"v": 0, "m": 0})["v"] += v - antes
             nuevos[m["id"]] = v
         e["vistos"][cid] = nuevos
 
@@ -172,8 +180,8 @@ def sumar_score(e):
             if e["diario"]["conteo"].get(uid, 0) >= TOPE_DIARIO:
                 continue
             e["diario"]["conteo"][uid] = e["diario"]["conteo"].get(uid, 0) + 1
-            u = e["users"].setdefault(uid, {"v": 0, "m": 0})
-            u["m"] += 1
+            e["users"].setdefault(uid, {"v": 0, "m": 0})["m"] += 1
+            e["mes"]["users"].setdefault(uid, {"v": 0, "m": 0})["m"] += 1
         e["vistos"]["m" + cid] = nuevos
     return e
 
@@ -244,35 +252,96 @@ def actualizar_circulo(e):
     return len(dentro)
 
 
-def publicar_ranking(e):
-    lista = [(uid, puntos(u)) for uid, u in e["users"].items() if puntos(u) > 0]
-    lista.sort(key=lambda x: -x[1])
-    L = ["# 📈  EL RANKING", ""]
-    if not lista:
-        L.append("Todavia no hay nadie con puntos. Sube algo y aparece aca.")
+MESES = ["", "ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO",
+         "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"]
+
+
+def periodo_hoy():
+    return datetime.now(timezone.utc).strftime("%Y-%m")
+
+
+def nombre_mes(periodo):
+    a, m = periodo.split("-")
+    return f"{MESES[int(m)]} {a}"
+
+
+def cerrar_mes(e, periodo, campeon_clips):
+    """El mes se acaba: el numero 1 queda grabado para siempre en el Salon."""
+    if periodo in e.get("salon", []):
+        return
+    tabla = sorted(((uid, puntos(u)) for uid, u in e["mes"]["users"].items() if puntos(u) > 0),
+                   key=lambda x: -x[1])
+    L = [f"# 👑  {nombre_mes(periodo)}", ""]
+    if tabla:
+        L.append(f"🥇  **El numero 1 del mes:** <@{tabla[0][0]}>  ·  {tabla[0][1]} puntos")
+        for i, (uid, p) in enumerate(tabla[1:3], start=1):
+            L.append(f"{['', '🥈', '🥉'][i]}  <@{uid}>  ·  {p} puntos")
     else:
-        for i, (uid, p) in enumerate(lista[:15]):
-            n = nivel_de(p)
-            nombre = RANGOS[n][1].split(" · ")[1]
-            L.append(f"{medalla(i)}  <@{uid}>  ·  **{p}** pts  ·  {nombre} `[{RANGOS[n][2]}]`")
-    L += ["", f"-# Un ❤️ recibido vale 10 puntos. Un mensaje vale 1, con tope de {TOPE_DIARIO} al dia.",
-          "-# Los 50 de mas arriba estan en EL CIRCULO. Si alguien te pasa, sales.",
+        L.append("Nadie sumo puntos este mes.")
+    if campeon_clips:
+        uid, vistas = campeon_clips
+        L.append("")
+        L.append(f"📡  **El clipper del mes:** <@{uid}>  ·  **{vistas:,}** vistas".replace(",", "."))
+    L += ["", "-# Esto no se borra nunca."]
+    req("POST", f"/channels/{C['salon-de-la-fama']}/messages", {"content": "\n".join(L)})
+    e.setdefault("salon", []).append(periodo)
+
+
+def filas(tabla, cuantos=15):
+    L = []
+    for i, (uid, p) in enumerate(tabla[:cuantos]):
+        n = nivel_de(p)
+        nombre = RANGOS[n][1].split(" · ")[1]
+        L.append(f"{medalla(i)}  <@{uid}>  ·  **{p}** pts  ·  {nombre} `[{RANGOS[n][2]}]`")
+    return L
+
+
+def publicar_ranking(e):
+    # 1 · el de por vida, que no se borra nunca
+    vida = sorted(((uid, puntos(u)) for uid, u in e["users"].items() if puntos(u) > 0),
+                  key=lambda x: -x[1])
+    L = ["# 🏆  DE POR VIDA", "",
+         "Todo lo que has aportado desde que entraste. Esto nunca se reinicia.", ""]
+    L += filas(vida) or ["Todavia no hay nadie con puntos. Sube algo y apareces aca."]
+    L += ["", "-# Tu rango sale de esta tabla y no se pierde nunca.",
           f"-# Se actualiza solo · {ahora()} UTC"]
-    publicar(C["ranking-general"], "📈  EL RANKING", "\n".join(L))
+    publicar(C["ranking-general"], "🏆  DE POR VIDA", "\n".join(L))
+
+    # 2 · el del mes, que empieza de cero el dia 1
+    mes = sorted(((uid, puntos(u)) for uid, u in e["mes"]["users"].items() if puntos(u) > 0),
+                 key=lambda x: -x[1])
+    L = [f"# 📈  {nombre_mes(e['mes']['periodo'] or periodo_hoy())}", "",
+         "La carrera del mes. El dia 1 vuelve a cero y empieza de nuevo.", ""]
+    L += filas(mes) or ["Este mes todavia no suma nadie. El primero que suba algo abre la tabla."]
+    L += ["", f"-# Un ❤️ recibido vale 10 puntos. Un mensaje vale 1, con tope de {TOPE_DIARIO} al dia.",
+          "-# El numero 1 al cerrar el mes queda para siempre en el salon de la fama.",
+          f"-# Se actualiza solo · {ahora()} UTC"]
+    publicar(C["ranking-general"], "", "\n".join(L), prefijo="# 📈  ")
 
 
 def main():
     inicio = time.time()
     actualizar_tops()
     e = estado_leer()
+
+    import clippers
+    # Si cambio el mes, primero se graba el campeon y despues se borra la pizarra.
+    hoy = periodo_hoy()
+    viejo = e["mes"].get("periodo") or ""
+    if viejo and viejo != hoy:
+        cerrar_mes(e, viejo, clippers.campeon_del_mes(viejo))
+        e["mes"] = {"periodo": hoy, "users": {}}
+    elif not viejo:
+        e["mes"]["periodo"] = hoy
+
     e = sumar_score(e)
     estado_guardar(e)
     repartir_rangos(e)
     en_circulo = actualizar_circulo(e)
     publicar_ranking(e)
+    estado_guardar(e)
     con_puntos = sum(1 for u in e["users"].values() if puntos(u) > 0)
 
-    import clippers
     try:
         cuantos, vistas = clippers.vuelta()
     except Exception as err:  # LOW ARMY no puede tumbar el resto del motor

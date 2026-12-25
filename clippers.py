@@ -197,6 +197,7 @@ def revisar_clips(e):
             if existe:
                 clip["vistas"] = v
                 clip["contado"] = True
+                clip["periodo"] = ahora_periodo()
         elif clip["contado"] and not clip["borrado"] and edad <= timedelta(days=DIAS_VIGILANCIA):
             _, existe = vistas_de(clip["url"])
             # Dos fallos seguidos para no restar por una caida pasajera de la red.
@@ -208,12 +209,29 @@ def revisar_clips(e):
 
 
 # ─────────── 3 · la tabla y los rangos ───────────
-def totales(e):
+def ahora_periodo():
+    return datetime.now(timezone.utc).strftime("%Y-%m")
+
+
+def totales(e, periodo=None):
+    """Sin periodo, las vistas de por vida. Con periodo, solo las de ese mes."""
     t = {}
     for clip in e["clips"].values():
-        if clip["contado"] and not clip["borrado"]:
-            t[clip["user"]] = t.get(clip["user"], 0) + clip["vistas"]
+        if not clip["contado"] or clip["borrado"]:
+            continue
+        if periodo and clip.get("periodo") != periodo:
+            continue
+        t[clip["user"]] = t.get(clip["user"], 0) + clip["vistas"]
     return t
+
+
+def campeon_del_mes(periodo):
+    """El clipper numero 1 de un mes, para el salon de la fama."""
+    t = totales(leer(), periodo)
+    if not t:
+        return None
+    uid = max(t, key=t.get)
+    return uid, t[uid]
 
 
 def rango_de(vistas):
@@ -254,19 +272,33 @@ def repartir_roles(e, t):
 
 
 def publicar_tabla(e, t):
-    from motor import medalla, publicar, ahora as hora
-    lista = sorted(t.items(), key=lambda x: -x[1])
-    L = ["# 📊  LA TABLA", ""]
-    if not lista:
-        L.append("Todavia no hay vistas contadas. El primero que entregue un clip abre la tabla.")
-    else:
-        for i, (uid, v) in enumerate(lista[:20]):
-            L.append(f"{medalla(i)}  <@{uid}>  ·  **{v:,}**".replace(",", ".") +
-                     f" vistas  ·  {rango_de(v)}")
+    from motor import medalla, publicar, ahora as hora, nombre_mes
     pendientes = sum(1 for c in e["clips"].values() if c["aprobado"] and not c["contado"])
+
+    def filas(tabla, vacio):
+        lista = sorted(tabla.items(), key=lambda x: -x[1])
+        if not lista:
+            return [vacio]
+        return [f"{medalla(i)}  <@{uid}>  ·  **{v:,}**".replace(",", ".") +
+                f" vistas  ·  {rango_de(v)}" for i, (uid, v) in enumerate(lista[:20])]
+
+    # 1 · de por vida, que es lo que define el rango
+    L = ["# 🏆  VISTAS DE POR VIDA", "",
+         "Todo lo que has generado desde que entraste. Esto nunca se reinicia, "
+         "y es lo que decide tu rango.", ""]
+    L += filas(t, "Todavia no hay vistas contadas. El primer clip abre la tabla.")
     L += ["", f"-# Vistas verificadas al dia {DIAS_CONTEO}. {pendientes} clip(s) todavia contando.",
           f"-# Se actualiza solo · {hora()} UTC"]
-    publicar(C["tabla-de-clippers"], "📊  LA TABLA", "\n".join(L))
+    publicar(C["tabla-de-clippers"], "🏆  VISTAS DE POR VIDA", "\n".join(L))
+
+    # 2 · el mes, que empieza de cero el dia 1
+    periodo = ahora_periodo()
+    L = [f"# 📈  {nombre_mes(periodo)}", "",
+         "La carrera del mes. El dia 1 vuelve a cero.", ""]
+    L += filas(totales(e, periodo), "Este mes todavia no cuenta nadie.")
+    L += ["", "-# El numero 1 al cerrar el mes queda para siempre en el salon de la fama.",
+          f"-# Se actualiza solo · {hora()} UTC"]
+    publicar(C["tabla-de-clippers"], "", "\n".join(L), prefijo="# 📈  ")
 
 
 def vuelta():
