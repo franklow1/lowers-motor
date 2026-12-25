@@ -1,0 +1,46 @@
+name: motor
+
+# Cada 30 minutos.
+#
+# Por que 30 y no 5: en un repo PRIVADO, GitHub regala 2.000 minutos de Actions al
+# mes y cobra 1 minuto minimo por vuelta. Cada 30 min son 1.440 al mes y entra justo.
+# Cada 5 min serian 8.640 y se pasa.
+#
+# Si el repo se hace PUBLICO, los minutos son gratis e ilimitados: ahi se cambia
+# esta linea a "*/5 * * * *" y los rankings se mueven cada 5 minutos.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: motor
+  cancel-in-progress: false
+
+jobs:
+  vuelta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dar una vuelta
+        env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+        run: python3 motor.py
+
+      - name: Guardar lo que se acumulo
+        run: |
+          git config user.name "LOWBOT"
+          git config user.email "bot@franklow.com"
+          git add -A estado.json clippers.json
+          if git diff --quiet --cached; then
+            echo "nada que guardar"
+          else
+            git commit -m "estado $(date -u '+%Y-%m-%d %H:%M') UTC"
+            git pull --rebase --autostash
+            git push
+          fi

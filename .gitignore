@@ -1,0 +1,13 @@
+# El token NUNCA va al repo. En la nube entra por secreto.
+.token
+
+# Basura local
+*.log
+*.tmp
+__pycache__/
+*.pyc
+.DS_Store
+
+# Apps Script no sirve (Discord bloquea a Google). Si algun dia se reintenta,
+# el token NUNCA va escrito en el archivo.
+apps_script_*.js
