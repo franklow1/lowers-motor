@@ -22,20 +22,37 @@ Correrlo a mano: `python3 motor.py`. Es seguro repetirlo, no duplica nada.
 
 ## El reloj
 
-`~/Library/LaunchAgents/com.franklow.lowers.plist` lo corre **cada 5 minutos**.
+Corre en **GitHub Actions**, cada 5 minutos, siempre, sin depender del Mac.
+
+- Repo: https://github.com/franklow1/lowers-motor
+- Workflow: `.github/workflows/motor.yml`
+- El token entra por el secreto `DISCORD_TOKEN`, nunca escrito en un archivo
+- El estado (`estado.json` y `clippers.json`) se commitea de vuelta al repo en cada
+  vuelta, que es como sobrevive entre ejecuciones
 
 ```bash
-launchctl list | grep lowers      # ver si está cargado
-tail -f ~/Documents/LOW/discord/motor.log   # ver qué hace
-launchctl unload ~/Library/LaunchAgents/com.franklow.lowers.plist   # apagarlo
+gh workflow run motor.yml        # dispararlo a mano
+gh run list --workflow=motor.yml # ver las ultimas vueltas
+gh run view <id> --log           # ver que hizo una
 ```
 
-⚠️ **Solo corre con el Mac prendido.** Para que corra siempre hay que moverlo a una
-nube. Google Apps Script **no sirve**: Discord le responde `403 código 40333` a los
-servidores de Google en todos los endpoints de canales (probado el 25-12-2026; el
-único que pasa es `/users/@me`). Queda `apps_script_lowers.js` como referencia, pero
-sus disparadores están borrados. Las alternativas reales son Cloudflare Workers o
-GitHub Actions, las dos gratis y las dos piden crear una cuenta.
+**El repo es publico a proposito.** En publico los minutos de Actions son gratis e
+ilimitados; en privado GitHub cobra, y la cuenta tiene el cobro bloqueado. Verificado
+antes de publicarlo: el token no aparece en ningun archivo del repo.
+
+**Respaldo en el Mac.** `com.franklow.lowers.plist.respaldo` es el reloj local, apagado.
+Para prenderlo si algun dia GitHub falla:
+
+```bash
+cp ~/Documents/LOW/discord/com.franklow.lowers.plist.respaldo ~/Library/LaunchAgents/com.franklow.lowers.plist
+launchctl load ~/Library/LaunchAgents/com.franklow.lowers.plist
+```
+
+⚠️ No dejar los dos prendidos a la vez: cada uno lleva su propia cuenta y se pisarian.
+
+**Google Apps Script no sirve.** Discord responde `403 codigo 40333` a los servidores
+de Google en todos los endpoints de canales (probado el 25-12-2026; el unico que pasa
+es `/users/@me`). Por eso el motor vive en GitHub.
 
 ## Cómo se cuentan las vistas, sin pagar nada
 
