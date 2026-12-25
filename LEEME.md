@@ -16,7 +16,12 @@ Entrada: **franklow.com** · o https://discord.gg/nMaFbgTyDX
 3. **Los 15 rangos y la placa.** Reparte el rol que toca y escribe la placa en el
    apodo (`Allan [SGT]`). Al dueño del servidor Discord no le deja cambiar el apodo,
    y el motor lo ignora sin romperse.
-4. **LOW ARMY** (`clippers.py`): registro de cuentas, conteo de vistas y la tabla.
+4. **EL CÍRCULO en vivo.** Los 50 con más LOW SCORE tienen el rol, y se recalcula en
+   cada vuelta. No hay corte mensual: si alguien te pasa, sales.
+5. **LOW ARMY** (`clippers.py`): registro de cuentas, conteo de vistas y la tabla.
+
+Nada en el servidor funciona por ciclos. Todo es continuo, como Reddit. El ritmo
+semanal de los videos lo lleva Frank a mano, fuera del bot.
 
 Correrlo a mano: `python3 motor.py`. Es seguro repetirlo, no duplica nada.
 
