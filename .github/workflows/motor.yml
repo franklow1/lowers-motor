@@ -1,16 +1,24 @@
 name: motor
 
-# Cada 5 minutos.
+# Arranca a en punto y a y media, y una vez adentro da una vuelta cada 5 minutos
+# durante ~55.
 #
-# El repo es PUBLICO a proposito: asi los minutos de Actions son gratis e ilimitados.
-# En privado GitHub cobra y el tope gratis son 2.000 minutos al mes, que a esta
-# frecuencia se pasa de largo.
+# Por que asi y no con un cron de cada 5 minutos: GitHub atrasa y a veces se salta
+# los crons muy seguidos cuando hay cola. Asi tiene que acertar dos veces por hora
+# en vez de doce, y adentro el ritmo lo manda el reloj del propio job.
 #
-# El token NO esta en ningun archivo: entra por el secreto DISCORD_TOKEN.
+# Los minutos son gratis porque el repo es PUBLICO. El token NO esta en ningun
+# archivo: entra por el secreto DISCORD_TOKEN.
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "0 * * * *"
+    - cron: "30 * * * *"
   workflow_dispatch:
+    inputs:
+      vueltas:
+        description: "Cuantas vueltas dar (para probar a mano)"
+        required: false
+        default: "6"
 
 permissions:
   contents: write
@@ -22,24 +30,24 @@ concurrency:
 jobs:
   vuelta:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      - name: Dar una vuelta
+      - name: Dar vueltas cada 5 minutos
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
-        run: python3 motor.py
-
-      - name: Guardar lo que se acumulo
+          VUELTAS: ${{ github.event.inputs.vueltas || '6' }}
         run: |
           git config user.name "LOWBOT"
           git config user.email "bot@franklow.com"
-          git add -A estado.json clippers.json
-          if git diff --quiet --cached; then
-            echo "nada que guardar"
-          else
-            git commit -m "estado $(date -u '+%Y-%m-%d %H:%M') UTC"
-            git pull --rebase --autostash
-            git push
-          fi
+          for i in $(seq 1 "$VUELTAS"); do
+            echo "─── vuelta $i de $VUELTAS ───"
+            python3 motor.py || echo "esta vuelta fallo, sigo con la siguiente"
+            git add -A estado.json clippers.json
+            if ! git diff --quiet --cached; then
+              git commit -q -m "estado $(date -u '+%Y-%m-%d %H:%M') UTC"
+              git pull --rebase --autostash -q && git push -q || echo "no se pudo guardar, lo intento en la proxima"
+            fi
+            if [ "$i" -lt "$VUELTAS" ]; then sleep 300; fi
+          done
